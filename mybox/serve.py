@@ -493,7 +493,7 @@ def run(args):
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     server.services = services
     server.password = password
-    server.web = not args.no_web
+    server.web = args.web
     server.ssh_port = args.ssh_port
     server.shell_password = args.shell_password
     server.start_lock = threading.Lock()
@@ -509,10 +509,10 @@ def run(args):
               f"process, checked every {memguard.INTERVAL}s (disable with --no-mem-guard)",
               flush=True)
     if server.web:
-        print(f"mybox serve: web terminal enabled at http://localhost:{args.port}{WEB_PATH} "
-              "(disable with --no-web)", flush=True)
+        print(f"mybox serve: web terminal enabled at http://localhost:{args.port}{WEB_PATH}",
+              flush=True)
     else:
-        print("mybox serve: web terminal disabled (--no-web)", flush=True)
+        print("mybox serve: web terminal disabled (enable with --web)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
