@@ -36,12 +36,12 @@ mybox serve -p ABCD1234     # 指定密码
 | `--port` | `$PORT` 或 `3000` | HTTP/WebSocket 监听端口 |
 | `--ssh-port` | `$SSH_PORT` 或 `22` | SSH 端口，按需拉起 sshd |
 | `--ftp-port` | `$FTP_PORT` 或 `2121` | 内置 FTP 端口，随 serve 一起常驻 |
-| `--web` | 关 | 开启浏览器网页终端 `/my-sandbox/xterm`（默认关闭） |
+| `--xterm` | 关 | 开启浏览器网页终端 `/my-sandbox/xterm`（默认关闭） |
 | `--shell-password` | `$MYBOX_PASS` 或 `myboxpass` | 网页终端登录 sshd 用的密码 |
 | `--mem-guard` | `0.9` | 内存守护阈值；已用内存达此比例时每 6 秒检查、杀掉占用最多的进程 |
 | `--no-mem-guard` | 关 | 关闭内存守护（默认开启） |
 
-只接受 `/my-sandbox` 的 WebSocket 升级；开 `--web` 时额外接受 `/my-sandbox/xterm/ws`，其余 404。
+只接受 `/my-sandbox` 的 WebSocket 升级；开 `--xterm` 时额外接受 `/my-sandbox/xterm/ws`，其余 404。
 
 ### 内存守护
 
@@ -58,7 +58,7 @@ mybox memguard: mem 93% >= 90%, killed pid 12345 (rss 2048 MiB) python3 /app/wor
 
 ### 浏览器网页终端
 
-`mybox serve --web` 开启后，打开 `/my-sandbox/xterm` 就是个可直接用的 root shell，不必装客户端、不必 `mybox add`：
+`mybox serve --xterm` 开启后，打开 `/my-sandbox/xterm` 就是个可直接用的 root shell，不必装客户端、不必 `mybox add`：
 
 ```
 https://host/my-sandbox/xterm?token=XXX
@@ -69,7 +69,7 @@ https://host/my-sandbox/xterm?token=XXX
 - 每条连接的会话独立，断开即终止；sshpass 进程组和远端 sshd 会话一起清理，不残留。
 - 页面尺寸固定、不可滚动，禁用了浏览器的整页缩放；在终端上**双指捏合**缩放字号（8–32px），缩放后立即重新适配行列。
 - 开了 `-p` 时页面和它的 WebSocket 都校验 `p`，把 `p=<密码>` 加进 URL 即可（`?token=XXX&p=ABCD1234`），无密码或密码错误返回 401。
-- 默认关闭，页面和 WebSocket 都返回 404；`mybox serve --web` 显式开启后才可用，启动时打印 `web terminal enabled at http://localhost:<端口>/my-sandbox/xterm`。
+- 默认关闭，页面和 WebSocket 都返回 404；`mybox serve --xterm` 显式开启后才可用，启动时日志从 `xterm terminal disabled (enable with --xterm)` 变成 `xterm terminal enabled at http://localhost:<端口>/my-sandbox/xterm`。
 - 这是功能完整的 root shell，鉴权只靠入口 URL 和服务端 `-p`，**不要裸奔公网**。
 
 ### 握手密码 `-p`
