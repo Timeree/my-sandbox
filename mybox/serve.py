@@ -370,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
         Mux(self.connection, self.server.services).run()
 
     def _webpage(self):
-        if not self.server.web:
+        if not self.server.xterm:
             self.send_error(404)
             return
         if not check_password(self.path, self.server.password):
@@ -385,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _webshell(self):
-        if not self.server.web:
+        if not self.server.xterm:
             self.send_error(404)
             return
         if not check_password(self.path, self.server.password):
@@ -493,7 +493,7 @@ def run(args):
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     server.services = services
     server.password = password
-    server.web = args.web
+    server.xterm = args.xterm
     server.ssh_port = args.ssh_port
     server.shell_password = args.shell_password
     server.start_lock = threading.Lock()
@@ -508,11 +508,11 @@ def run(args):
         print(f"mybox serve: mem guard on: when memory >= {limit:.0%}, kill the largest "
               f"process, checked every {memguard.INTERVAL}s (disable with --no-mem-guard)",
               flush=True)
-    if server.web:
-        print(f"mybox serve: web terminal enabled at http://localhost:{args.port}{WEB_PATH}",
+    if server.xterm:
+        print(f"mybox serve: xterm terminal enabled at http://localhost:{args.port}{WEB_PATH}",
               flush=True)
     else:
-        print("mybox serve: web terminal disabled (enable with --web)", flush=True)
+        print("mybox serve: xterm terminal disabled (enable with --xterm)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
