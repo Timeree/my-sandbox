@@ -349,7 +349,7 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 3000)))
     p.add_argument("--ssh-port", type=int, default=int(os.environ.get("SSH_PORT", 22)))
     p.add_argument("--ftp-port", type=int, default=int(os.environ.get("FTP_PORT", 2121)))
-    p.add_argument("--web", action="store_true",
+    p.add_argument("--xterm", action="store_true",
                    help="enable the browser terminal at /my-sandbox/xterm (off by default)")
     p.add_argument("--shell-password", default=os.environ.get("MYBOX_PASS", "myboxpass"),
                    help="sshd login password used by the browser terminal")
