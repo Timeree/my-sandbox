@@ -114,6 +114,7 @@ mybox add prod https://host/my-sandbox?token=XXX
 mybox ls
 mybox rename prod production
 mybox connect prod
+mybox ssh https://host/my-sandbox?token=XXX    # 直接给链接连，不保存记录
 ```
 
 ### `mybox add [name] [url]`
@@ -126,10 +127,11 @@ mybox connect prod
 
 ### `mybox connect [name]`（`ssh` 是别名）
 
-`mybox ssh` 与 `mybox connect` 完全等价，两者跑的是同一套逻辑。name 省略时取第一个 box。自动完成建隧道、分配本地端口、填充密码，不需要再手动 `ssh`。
+`mybox ssh` 与 `mybox connect` 完全等价，两者跑的是同一套逻辑。name 省略时取第一个 box。name 也可以直接是一个 `http(s)://` 链接，此时不改动本地记录，连一次就用。自动完成建隧道、分配本地端口、填充密码，不需要再手动 `ssh`。
 
 ```bash
 mybox connect                          # 第一个 box
+mybox ssh https://host/my-sandbox?token=XXX   # 直接用链接，不保存
 mybox connect prod                     # 指定 box
 mybox connect prod -f 8080            # 远端 8080 → 本地 8080（单边写法）
 mybox connect prod -f 8080:9080       # 远端 8080 → 本地 9080
@@ -212,14 +214,14 @@ mybox connect prod --ftp 35121 -- -L 9090:localhost:80
 mybox connect prod -f ftp:3121:13121
 ```
 
-### `mybox ls`
+### `mybox ls`（别名 `list`）
 
 ```
 box1  https://host/my-sandbox?token=XXX
 prod  https://other/my-sandbox?token=YYY
 ```
 
-### `mybox remove [name]`
+### `mybox remove [name]`（别名 `rm`）
 
 从记录表里移除一条 box，只删本地记录，不影响远端服务。name 省略时取第一条：
 

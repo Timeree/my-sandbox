@@ -241,12 +241,18 @@ def probe_ssh(port, timeout=10):
 
 
 def cmd_ssh(args):
-    store = boxes.load()
-    name = args.name or next(iter(store), None)
-    if name is None:
-        sys.exit("no box yet: mybox add <url>")
-    if name not in store:
-        sys.exit(f"no such box: {name}")
+    target = args.name
+    if target and "://" in target:
+        # 直接给 URL：临时连一次，不查本地记录也不落盘
+        name, url = target, boxes.normalize(target)
+    else:
+        store = boxes.load()
+        name = target or next(iter(store), None)
+        if name is None:
+            sys.exit("no box yet: mybox add <url>")
+        if name not in store:
+            sys.exit(f"no such box: {name}")
+        url = store[name]["url"]
 
     try:
         forwards = parse_forwards(args.forward)
@@ -264,7 +270,6 @@ def cmd_ssh(args):
         if ports:
             kill_stale(sorted(ports))
 
-    url = store[name]["url"]
     log(f"connecting to {name}: {url}")
     box = tunnel.Tunnel(url)
     if not box.wait_ready(20):
@@ -374,7 +379,9 @@ def main(argv=None):
             "  mybox connect box1 -- -f -L 9090:localhost:80   (ssh's own -f)\n"
         ),
     )
-    p.add_argument("name", nargs="?", help="box name, defaults to the first one")
+    p.add_argument("name", nargs="?",
+                   help="box name, or an http(s) URL to connect without saving; "
+                        "defaults to the first box")
     p.add_argument("-f", "--forward", action="append", default=[], metavar="[REMOTE:]LOCAL",
                    help="forward a port: PORT means PORT:PORT, or REMOTE:LOCAL; repeatable")
     p.add_argument("--ssh", type=int, metavar="LOCAL_PORT",
@@ -389,10 +396,10 @@ def main(argv=None):
     p.add_argument("--password", default=os.environ.get("MYBOX_PASS", "myboxpass"))
     p.set_defaults(func=cmd_ssh)
 
-    p = sub.add_parser("ls", help="list boxes")
+    p = sub.add_parser("ls", aliases=["list"], help="list boxes")
     p.set_defaults(func=cmd_ls)
 
-    p = sub.add_parser("remove", help="remove a remembered box")
+    p = sub.add_parser("remove", aliases=["rm"], help="remove a remembered box")
     p.add_argument("name", nargs="?", help="box name, defaults to the first one")
     p.set_defaults(func=cmd_remove)
 
