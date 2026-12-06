@@ -11,6 +11,7 @@ import struct
 import subprocess
 import termios
 import threading
+import time
 
 from . import wsproto
 
@@ -18,6 +19,7 @@ PATH = "/my-sandbox/xterm"
 WS_PATH = PATH + "/ws"
 
 PING_INTERVAL = 15
+RX_TIMEOUT = PING_INTERVAL * 3
 
 PAGE = """<!doctype html>
 <html lang="en">
@@ -141,6 +143,7 @@ def run(conn, ssh_port, shell_password):
 
     wlock = threading.Lock()
     stop = threading.Event()
+    rx = [time.time()]
 
     def send(opcode, payload=b""):
         try:
@@ -171,6 +174,10 @@ def run(conn, ssh_port, shell_password):
     def keepalive():
         while not stop.wait(PING_INTERVAL):
             send(0x9, b"")
+            if time.time() - rx[0] > RX_TIMEOUT:
+                stop.set()
+                _shutdown(conn)
+                return
 
     threading.Thread(target=pump, daemon=True).start()
     threading.Thread(target=keepalive, daemon=True).start()
@@ -178,6 +185,7 @@ def run(conn, ssh_port, shell_password):
     try:
         while not stop.is_set():
             opcode, payload = wsproto.recv_frame(conn)
+            rx[0] = time.time()
             if opcode == 0x8:
                 break
             if opcode == 0x9:

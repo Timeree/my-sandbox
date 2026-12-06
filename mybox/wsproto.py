@@ -5,6 +5,7 @@ import socket
 import struct
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+MAX_FRAME = 16 * 1024 * 1024
 
 
 def accept_key(key):
@@ -48,31 +49,39 @@ def recv_exact(sock, size):
 def recv_frame(sock):
     first, second = recv_exact(sock, 2)
     opcode = first & 0x0F
+    masked = second & 0x80
     size = second & 0x7F
     if size == 126:
         size = struct.unpack("!H", recv_exact(sock, 2))[0]
     elif size == 127:
         size = struct.unpack("!Q", recv_exact(sock, 8))[0]
-    if second & 0x80:
-        key = recv_exact(sock, 4)
-        payload = xor_mask(recv_exact(sock, size), key) if size else b""
+    if size > MAX_FRAME:
+        raise ValueError(f"frame too large: {size}")
+    if masked:
+        # 掩码和载荷一次读回，省掉一次小 recv
+        blob = recv_exact(sock, 4 + size)
+        payload = xor_mask(blob[4:], blob[:4]) if size else b""
     else:
         payload = recv_exact(sock, size) if size else b""
     return opcode, payload
 
 
 def keepalive(sock):
+    # 每项单独 try：某一项在当前平台不支持时，不影响其余项生效
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-        idle = getattr(socket, "TCP_KEEPIDLE", getattr(socket, "TCP_KEEPALIVE", None))
-        if idle is not None:
-            sock.setsockopt(socket.IPPROTO_TCP, idle, 15)
-        for name, value in (("TCP_KEEPINTVL", 15), ("TCP_KEEPCNT", 3)):
-            opt = getattr(socket, name, None)
-            if opt is not None:
-                sock.setsockopt(socket.IPPROTO_TCP, opt, value)
     except OSError:
         pass
+    idle = getattr(socket, "TCP_KEEPIDLE", getattr(socket, "TCP_KEEPALIVE", None))
+    for opt, value in ((idle, 15),
+                       (getattr(socket, "TCP_KEEPINTVL", None), 15),
+                       (getattr(socket, "TCP_KEEPCNT", None), 3)):
+        if opt is None:
+            continue
+        try:
+            sock.setsockopt(socket.IPPROTO_TCP, opt, value)
+        except OSError:
+            pass
 
 
 def connect(host, port, path, tls):

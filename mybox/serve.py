@@ -28,6 +28,8 @@ HOP_HEADERS = {
 DATA, OPEN, FIN, RESET = 0, 1, 2, 3
 HDR = struct.Struct("!IB")
 PING_INTERVAL = 15
+RX_TIMEOUT = PING_INTERVAL * 3
+WATCH_INTERVAL = 5
 QMAX = 128
 SHUTDOWN = object()
 ABORT = object()
@@ -114,8 +116,10 @@ class Mux:
         self.lock = threading.Lock()
         self.streams = {}
         self.stopped = False
+        self.last_rx = time.time()
         self.start_lock = threading.Lock()
         threading.Thread(target=self._keepalive, daemon=True).start()
+        threading.Thread(target=self._watchdog, daemon=True).start()
 
     def _keepalive(self):
         while not self.stopped:
@@ -126,6 +130,16 @@ class Mux:
                 with self.wlock:
                     wsproto.send_frame(self.conn, 0x9, b"", mask=False)
             except (OSError, EOFError):
+                break
+
+    def _watchdog(self):
+        # 只发不收时，对端可能已消失；超过 RX_TIMEOUT 没有入站帧就收回连接。
+        while not self.stopped:
+            time.sleep(WATCH_INTERVAL)
+            if self.stopped:
+                break
+            if time.time() - self.last_rx > RX_TIMEOUT:
+                close_socket(self.conn)
                 break
 
     def send(self, sid, kind, data=b""):
@@ -274,6 +288,7 @@ class Mux:
         try:
             while True:
                 opcode, payload = wsproto.recv_frame(self.conn)
+                self.last_rx = time.time()
                 if opcode == 0x8:
                     break
                 if opcode == 0x9:

@@ -13,6 +13,8 @@ EPSV = re.compile(rb"\(\|\|\|(\d+)\|\)")
 DATA_TIMEOUT = 30
 FTP_PORTS = {21, 2121}
 PING_INTERVAL = 15
+RX_TIMEOUT = PING_INTERVAL * 3      # 三个 ping 周期都没收到任何帧，判定链路已死
+WATCH_INTERVAL = 5
 DATA, OPEN, FIN, RESET = 0, 1, 2, 3
 HDR = struct.Struct("!IB")
 QMAX = 128
@@ -177,11 +179,13 @@ class Mux:
         self.next_id = 0
         self.ready = threading.Event()
         self.last_error = None
+        self.last_rx = time.time()
         self.stopped = False
         self.listeners = []
         self.listeners_lock = threading.Lock()
         threading.Thread(target=self._supervise, daemon=True).start()
         threading.Thread(target=self._keepalive, daemon=True).start()
+        threading.Thread(target=self._watchdog, daemon=True).start()
 
     def track(self, listener):
         with self.listeners_lock:
@@ -208,18 +212,22 @@ class Mux:
             entry["sink"].close()
 
     def _supervise(self):
+        delay = 1
         while not self.stopped:
             try:
                 sock = self.opener()
             except (OSError, EOFError, RuntimeError) as exc:
                 self.last_error = str(exc) or type(exc).__name__
-                time.sleep(2)
+                time.sleep(delay)
+                delay = min(delay * 2, 30)
                 continue
             if self.stopped:
                 close_socket(sock)
                 return
+            delay = 1
             self.sock = sock
             self.last_error = None
+            self.last_rx = time.time()
             self.ready.set()
             self._reader(sock)
             self.ready.clear()
@@ -248,6 +256,19 @@ class Mux:
                     wsproto.send_frame(self.sock, 0x9, b"")
             except (OSError, EOFError):
                 pass
+
+    def _watchdog(self):
+        # ping 只证明我们在发；只有收到对端任何帧才说明链路还活着。
+        # 长时间收不到帧就主动关掉 socket，唤醒阻塞读并触发重连。
+        while not self.stopped:
+            time.sleep(WATCH_INTERVAL)
+            if self.stopped or not self.ready.is_set():
+                continue
+            if time.time() - self.last_rx > RX_TIMEOUT:
+                self.last_error = "keepalive timeout"
+                sock = self.sock
+                if sock is not None:
+                    close_socket(sock)
 
     def send(self, sid, kind, data=b""):
         sock = self.sock
@@ -344,6 +365,7 @@ class Mux:
         try:
             while True:
                 opcode, payload = wsproto.recv_frame(sock)
+                self.last_rx = time.time()
                 if opcode == 0x8:
                     break
                 if opcode == 0x9:
@@ -376,7 +398,7 @@ class Mux:
                         except queue.Full:
                             pass
                         entry["sink"].close()
-        except (OSError, EOFError):
+        except (OSError, EOFError, ValueError):
             pass
         finally:
             wsproto.drain(sock)
