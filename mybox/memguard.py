@@ -47,14 +47,37 @@ def usage():
     return (used, total) if total else meminfo_usage()
 
 
+def is_opencode(pid):
+    """True for opencode binaries/daemons (never kill those)."""
+    try:
+        if open(f"/proc/{pid}/comm").read().strip().lower().startswith("opencode"):
+            return True
+    except OSError:
+        pass
+    try:
+        exe = os.path.basename(os.readlink(f"/proc/{pid}/exe")).lower()
+        if exe.startswith("opencode"):
+            return True
+    except OSError:
+        pass
+    try:
+        argv0 = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0", 1)[0]
+        argv0 = os.path.basename(argv0.decode(errors="replace")).lower()
+        if argv0.startswith("opencode"):
+            return True
+    except OSError:
+        pass
+    return False
+
+
 def top_process(skip):
-    """PID with the largest VmRSS, ignoring skip and pid<=1."""
+    """PID with the largest VmRSS, ignoring skip, pid<=1 and opencode."""
     best_pid, best_rss = None, 0
     for name in os.listdir("/proc"):
         if not name.isdigit():
             continue
         pid = int(name)
-        if pid <= 1 or pid in skip:
+        if pid <= 1 or pid in skip or is_opencode(pid):
             continue
         try:
             with open(f"/proc/{pid}/status") as f:

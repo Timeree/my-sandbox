@@ -53,6 +53,7 @@ mybox memguard: mem 93% >= 90%, killed pid 12345 (rss 2048 MiB) python3 /app/wor
 ```
 
 - 不会杀自己（`serve` 进程及其父进程）和 PID 1。
+- **永远不杀 `opencode`**（`opencode` / `opencode-pty` 等守护进程）；如果占用最多的是 opencode 服务端，直接跳过它，杀排名第二的进程。
 - 每轮只杀一个最大的进程，6 秒后若仍超阈值再杀下一个，逐步降压，不会一次性清空。
 - `--no-mem-guard` 关闭；`mybox serve --mem-guard 0.8` 改阈值。
 
