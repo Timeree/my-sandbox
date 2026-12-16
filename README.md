@@ -45,16 +45,17 @@ mybox serve -p ABCD1234     # 指定密码
 
 ### 内存守护
 
-`mybox serve` 默认在后台每 6 秒采一次内存：优先读 cgroup v2（`memory.current` 减去可回收的 `inactive_file`），没有 cgroup 时回退 `/proc/meminfo`。已用比例达到 `--mem-guard`（默认 `0.9`，即 90%）时，找出当前 `VmRSS` 最大的进程并 `SIGKILL`，日志打到 stderr：
+`mybox serve` 默认在后台每 12 秒采一次内存：优先读 cgroup v2（`memory.current` 减去可回收的 `inactive_file`），没有 cgroup 时回退 `/proc/meminfo`。已用比例达到 `--mem-guard`（默认 `0.9`，即 90%）时，按 `VmRSS` 从大到小杀进程，直到累计释放至少总内存的 20%（不够就继续往下找），日志打到 stderr：
 
 ```
-mybox serve: mem guard on: when memory >= 90%, kill the largest process, checked every 6s (disable with --no-mem-guard)
+mybox serve: mem guard on: when memory >= 90%, kill the largest non-opencode/non-codebuddy processes until 20% of RAM is freed, checked every 12s (disable with --no-mem-guard)
 mybox memguard: mem 93% >= 90%, killed pid 12345 (rss 2048 MiB) python3 /app/worker.py
+mybox memguard: freed ~1600 MiB across 2 process(es), target 1600 MiB (20%)
 ```
 
 - 不会杀自己（`serve` 进程及其父进程）和 PID 1。
-- **永远不杀 `opencode`**（`opencode` / `opencode-pty` 等守护进程）；如果占用最多的是 opencode 服务端，直接跳过它，杀排名第二的进程。
-- 每轮只杀一个最大的进程，6 秒后若仍超阈值再杀下一个，逐步降压，不会一次性清空。
+- **永远不杀 `opencode` 和 `codebuddy` 相关进程**（`opencode` / `opencode-pty`、`codebuddy` 服务及其 node 子进程、带 `.codebuddy` 路径的 shell 等）；即使它们占用最多也会跳过。
+- 每次按 `VmRSS` 从大到小杀，累计达到总内存的 20% 即停；不够就继续杀下一个。
 - `--no-mem-guard` 关闭；`mybox serve --mem-guard 0.8` 改阈值。
 
 ### 浏览器网页终端

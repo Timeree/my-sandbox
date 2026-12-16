@@ -3,7 +3,9 @@ import signal
 import sys
 import time
 
-INTERVAL = 6
+INTERVAL = 12
+KILL_FRACTION = 0.20
+PROTECTED = ("opencode", "code-buddy", "codebuddy")
 
 
 def cgroup_usage():
@@ -47,37 +49,41 @@ def usage():
     return (used, total) if total else meminfo_usage()
 
 
-def is_opencode(pid):
-    """True for opencode binaries/daemons (never kill those)."""
-    try:
-        if open(f"/proc/{pid}/comm").read().strip().lower().startswith("opencode"):
-            return True
-    except OSError:
-        pass
-    try:
-        exe = os.path.basename(os.readlink(f"/proc/{pid}/exe")).lower()
-        if exe.startswith("opencode"):
-            return True
-    except OSError:
-        pass
-    try:
-        argv0 = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0", 1)[0]
-        argv0 = os.path.basename(argv0.decode(errors="replace")).lower()
-        if argv0.startswith("opencode"):
-            return True
-    except OSError:
-        pass
-    return False
+def _protected_name(text):
+    return os.path.basename(text).lower().startswith(PROTECTED)
 
 
-def top_process(skip):
-    """PID with the largest VmRSS, ignoring skip, pid<=1 and opencode."""
-    best_pid, best_rss = None, 0
+def is_protected(pid):
+    """True for opencode/codebuddy binaries, daemons and their shells."""
+    try:
+        if open(f"/proc/{pid}/comm").read().strip().lower().startswith(PROTECTED):
+            return True
+    except OSError:
+        pass
+    try:
+        if _protected_name(os.readlink(f"/proc/{pid}/exe")):
+            return True
+    except OSError:
+        pass
+    try:
+        raw = open(f"/proc/{pid}/cmdline", "rb").read()
+    except OSError:
+        return False
+    args = raw.split(b"\0")
+    if args and _protected_name(args[0].decode(errors="replace")):
+        return True
+    # codebuddy 服务是 node 进程，进程名看不出来，只能看命令行里的路径
+    return b"codebuddy" in raw.lower() or b"code-buddy" in raw.lower()
+
+
+def candidates(skip):
+    """Killable pids with VmRSS>0, largest first, skipping protected ones."""
+    out = []
     for name in os.listdir("/proc"):
         if not name.isdigit():
             continue
         pid = int(name)
-        if pid <= 1 or pid in skip or is_opencode(pid):
+        if pid <= 1 or pid in skip or is_protected(pid):
             continue
         try:
             with open(f"/proc/{pid}/status") as f:
@@ -88,9 +94,10 @@ def top_process(skip):
                         break
         except (OSError, ValueError):
             continue
-        if rss > best_rss:
-            best_pid, best_rss = pid, rss
-    return best_pid, best_rss
+        if rss > 0:
+            out.append((pid, rss))
+    out.sort(key=lambda item: item[1], reverse=True)
+    return out
 
 
 def cmdline(pid):
@@ -108,17 +115,25 @@ def check_once(limit, skip):
     ratio = used / total
     if ratio < limit:
         return
-    pid, rss = top_process(skip)
-    if pid is None:
-        return
-    desc = cmdline(pid)
-    try:
-        os.kill(pid, signal.SIGKILL)
-    except OSError as exc:
-        print(f"mybox memguard: cannot kill pid {pid}: {exc}", file=sys.stderr, flush=True)
-        return
-    print(f"mybox memguard: mem {ratio:.0%} >= {limit:.0%}, "
-          f"killed pid {pid} (rss {rss >> 20} MiB) {desc}", file=sys.stderr, flush=True)
+    target = int(total * KILL_FRACTION)
+    freed = 0
+    killed = 0
+    for pid, rss in candidates(skip):
+        if freed >= target:
+            break
+        desc = cmdline(pid)
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError as exc:
+            print(f"mybox memguard: cannot kill pid {pid}: {exc}", file=sys.stderr, flush=True)
+            continue
+        freed += rss
+        killed += 1
+        print(f"mybox memguard: mem {ratio:.0%} >= {limit:.0%}, "
+              f"killed pid {pid} (rss {rss >> 20} MiB) {desc}", file=sys.stderr, flush=True)
+    if killed:
+        print(f"mybox memguard: freed ~{freed >> 20} MiB across {killed} process(es), "
+              f"target {target >> 20} MiB ({KILL_FRACTION:.0%})", file=sys.stderr, flush=True)
 
 
 def run(limit):
