@@ -5,6 +5,7 @@ import signal
 import socket
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import time
 
@@ -100,8 +101,14 @@ def cmd_add(args):
 
 
 def cmd_update(args):
-    rc = subprocess.call([sys.executable, "-m", "pip", "install", "--upgrade",
-                          "--force-reinstall", "--no-deps", REPO])
+    cmd = [sys.executable, "-m", "pip", "install", "--upgrade",
+           "--force-reinstall", "--no-deps"]
+    # Debian/Ubuntu 等 externally-managed 环境（PEP 668）默认拒绝 pip 安装，
+    # mybox 本来就装在系统环境里，这里显式放行。
+    stdlib = sysconfig.get_path("stdlib") or ""
+    if stdlib and os.path.exists(os.path.join(stdlib, "EXTERNALLY-MANAGED")):
+        cmd.append("--break-system-packages")
+    rc = subprocess.call(cmd + [REPO])
     if rc:
         print("update failed, check the network and retry", file=sys.stderr)
     return rc
