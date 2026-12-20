@@ -6,6 +6,8 @@ import time
 INTERVAL = 12
 KILL_FRACTION = 0.20
 PROTECTED = ("opencode", "code-buddy", "codebuddy")
+# opencode 有时以 node/bun 启动（comm 和 argv[0] 都是 node），只能靠安装路径识别
+PROTECTED_MARKERS = (b"/.opencode/", b"/opencode/bin/", b"/opencode-pty/")
 
 
 def cgroup_usage():
@@ -69,11 +71,15 @@ def is_protected(pid):
         raw = open(f"/proc/{pid}/cmdline", "rb").read()
     except OSError:
         return False
-    args = raw.split(b"\0")
-    if args and _protected_name(args[0].decode(errors="replace")):
+    # 逐个参数看 basename（node /path/opencode 这种），不用整串子串匹配，
+    # 避免把参数里带 /tmp/opencode/... 的普通进程误判。
+    for arg in raw.split(b"\0"):
+        if arg and _protected_name(arg.decode(errors="replace")):
+            return True
+    low = raw.lower()
+    if b"codebuddy" in low or b"code-buddy" in low:
         return True
-    # codebuddy 服务是 node 进程，进程名看不出来，只能看命令行里的路径
-    return b"codebuddy" in raw.lower() or b"code-buddy" in raw.lower()
+    return any(marker in low for marker in PROTECTED_MARKERS)
 
 
 def candidates(skip):
