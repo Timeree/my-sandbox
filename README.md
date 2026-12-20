@@ -54,7 +54,7 @@ mybox memguard: freed ~1600 MiB across 2 process(es), target 1600 MiB (20%)
 ```
 
 - 不会杀自己（`serve` 进程及其父进程）和 PID 1。
-- **永远不杀 `opencode` 和 `codebuddy` 相关进程**（`opencode` / `opencode-pty`、`codebuddy` 服务及其 node 子进程、带 `.codebuddy` 路径的 shell 等）；即使它们占用最多也会跳过。
+- **永远不杀 `mybox`、`opencode`、`codebuddy` 相关进程**（`mybox` 服务/客户端、`opencode` / `opencode-pty`、`codebuddy` 服务及其 node 子进程等）；即使它们占用最多也会跳过。
 - 每次按 `VmRSS` 从大到小杀，累计达到总内存的 20% 即停；不够就继续杀下一个。
 - `--no-mem-guard` 关闭；`mybox serve --mem-guard 0.8` 改阈值。
 

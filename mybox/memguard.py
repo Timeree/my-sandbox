@@ -5,7 +5,8 @@ import time
 
 INTERVAL = 12
 KILL_FRACTION = 0.20
-PROTECTED = ("opencode", "code-buddy", "codebuddy")
+# 白名单：这些进程永远不杀
+PROTECTED = ("mybox", "codebuddy", "opencode")
 # opencode 有时以 node/bun 启动（comm 和 argv[0] 都是 node），只能靠安装路径识别
 PROTECTED_MARKERS = (b"/.opencode/", b"/opencode/bin/", b"/opencode-pty/")
 
