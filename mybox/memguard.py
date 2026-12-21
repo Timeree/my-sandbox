@@ -9,6 +9,22 @@ KILL_FRACTION = 0.20
 PROTECTED = ("mybox", "codebuddy", "opencode")
 # opencode 有时以 node/bun 启动（comm 和 argv[0] 都是 node），只能靠安装路径识别
 PROTECTED_MARKERS = (b"/.opencode/", b"/opencode/bin/", b"/opencode-pty/")
+LOG_FILE = "/tmp/mybox-memguard.log"
+
+
+def log(msg):
+    line = time.strftime("%Y-%m-%d %H:%M:%S") + " " + msg
+    try:
+        if os.path.getsize(LOG_FILE) > 1024 * 1024:
+            os.replace(LOG_FILE, LOG_FILE + ".1")
+    except OSError:
+        pass
+    try:
+        with open(LOG_FILE, "a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+    print("mybox memguard: " + msg, file=sys.stderr, flush=True)
 
 
 def cgroup_usage():
@@ -132,19 +148,20 @@ def check_once(limit, skip):
         try:
             os.kill(pid, signal.SIGKILL)
         except OSError as exc:
-            print(f"mybox memguard: cannot kill pid {pid}: {exc}", file=sys.stderr, flush=True)
+            log(f"cannot kill pid {pid}: {exc}")
             continue
         freed += rss
         killed += 1
-        print(f"mybox memguard: mem {ratio:.0%} >= {limit:.0%}, "
-              f"killed pid {pid} (rss {rss >> 20} MiB) {desc}", file=sys.stderr, flush=True)
+        log(f"mem {ratio:.0%} >= {limit:.0%}, killed pid {pid} (rss {rss >> 20} MiB) {desc}")
     if killed:
-        print(f"mybox memguard: freed ~{freed >> 20} MiB across {killed} process(es), "
-              f"target {target >> 20} MiB ({KILL_FRACTION:.0%})", file=sys.stderr, flush=True)
+        log(f"freed ~{freed >> 20} MiB across {killed} process(es), "
+            f"target {target >> 20} MiB ({KILL_FRACTION:.0%})")
 
 
 def run(limit):
     skip = {os.getpid(), os.getppid()}
+    log(f"active: interval={INTERVAL}s, target={KILL_FRACTION:.0%}, "
+        f"whitelist={','.join(PROTECTED)}")
     while True:
         time.sleep(INTERVAL)
         check_once(limit, skip)
