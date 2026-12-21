@@ -521,8 +521,8 @@ def run(args):
     if limit > 0:
         threading.Thread(target=memguard.run, args=(limit,), daemon=True).start()
         print(f"mybox serve: mem guard on: when memory >= {limit:.0%}, kill the largest "
-              f"non-opencode/non-codebuddy processes until {memguard.KILL_FRACTION:.0%} "
-              f"of RAM is freed, checked every {memguard.INTERVAL}s "
+              f"non-whitelisted processes until {memguard.KILL_FRACTION:.0%} of RAM is freed "
+              f"(max {memguard.MAX_KILLS}/round), checked every {memguard.INTERVAL}s "
               f"(disable with --no-mem-guard)", flush=True)
     if server.xterm:
         print(f"mybox serve: xterm terminal enabled at http://localhost:{args.port}{WEB_PATH}",

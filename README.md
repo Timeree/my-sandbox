@@ -45,7 +45,7 @@ mybox serve -p ABCD1234     # 指定密码
 
 ### 内存守护
 
-`mybox serve` 默认在后台每 12 秒采一次内存：优先读 cgroup v2（`memory.current` 减去可回收的 `inactive_file`），没有 cgroup 时回退 `/proc/meminfo`。已用比例达到 `--mem-guard`（默认 `0.9`，即 90%）时，按 `VmRSS` 从大到小杀进程，直到累计释放至少总内存的 20%（不够就继续往下找），日志打到 stderr：
+`mybox serve` 默认在后台每 12 秒采一次内存：优先读 cgroup v2（`memory.current` 减去可回收的 `inactive_file`），没有 cgroup 时回退 `/proc/meminfo`。已用比例达到 `--mem-guard`（默认 `0.9`，即 90%）时，按 `VmRSS` 从大到小杀进程，累计释放至少总内存的 20%（不够就继续往下找），**每轮最多杀 3 个**，日志打到 stderr：
 
 ```
 mybox serve: mem guard on: when memory >= 90%, kill the largest non-opencode/non-codebuddy processes until 20% of RAM is freed, checked every 12s (disable with --no-mem-guard)
@@ -54,8 +54,8 @@ mybox memguard: freed ~1600 MiB across 2 process(es), target 1600 MiB (20%)
 ```
 
 - 不会杀自己（`serve` 进程及其父进程）和 PID 1。
-- **永远不杀 `mybox`、`opencode`、`codebuddy` 相关进程**（`mybox` 服务/客户端、`opencode` / `opencode-pty`、`codebuddy` 服务及其 node 子进程等）；即使它们占用最多也会跳过。
-- 每次按 `VmRSS` 从大到小杀，累计达到总内存的 20% 即停；不够就继续杀下一个。
+- **白名单进程永不杀**：`mybox`、`opencode`、`codebuddy`，以及沙箱基础设施 `sandbox-proxy`/`sandbox-proxy-mock`/`terminal/app`/`local-proxy`/`api`/`envd`/`workspace-init`/`PM2`/`dockerd`/`containerd`/`sshd`/`systemd` 等；即使占用最多也会跳过。
+- 每次按 `VmRSS` 从大到小杀，累计达到总内存的 20% **或杀满 3 个**即停；本轮没到 20% 就 12 秒后继续。
 - 击杀记录同时追加到 `/tmp/mybox-memguard.log`（带时间戳，超过 1 MiB 轮转为 `.1`），即使 serve 输出到终端也能事后查。
 - `--no-mem-guard` 关闭；`mybox serve --mem-guard 0.8` 改阈值。
 

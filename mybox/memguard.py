@@ -5,10 +5,19 @@ import time
 
 INTERVAL = 12
 KILL_FRACTION = 0.20
-# 白名单：这些进程永远不杀
-PROTECTED = ("mybox", "codebuddy", "opencode")
-# opencode 有时以 node/bun 启动（comm 和 argv[0] 都是 node），只能靠安装路径识别
-PROTECTED_MARKERS = (b"/.opencode/", b"/opencode/bin/", b"/opencode-pty/")
+MAX_KILLS = 3
+# 白名单：这些进程永远不杀（opencode/codebuddy/mybox + 沙箱基础设施）
+PROTECTED = (
+    "mybox", "codebuddy", "opencode",
+    "sandbox-proxy", "sandbox-proxy-mock", "pm2", "dockerd", "containerd",
+    "sshd", "systemd", "init", "api", "envd",
+)
+# 路径/命令行标记（统一小写，匹配时 cmdline 已 lower）
+PROTECTED_MARKERS = (
+    b"/.opencode/", b"/opencode/bin/", b"/opencode-pty/",
+    b"/terminal/app", b"/local-proxy", b"/sandbox-proxy",
+    b"/.plnpykfp4crfftgc1/", b"e2b-envd", b"/workspace-init/",
+)
 LOG_FILE = "/tmp/mybox-memguard.log"
 
 
@@ -142,7 +151,7 @@ def check_once(limit, skip):
     freed = 0
     killed = 0
     for pid, rss in candidates(skip):
-        if freed >= target:
+        if freed >= target or killed >= MAX_KILLS:
             break
         desc = cmdline(pid)
         try:
@@ -155,13 +164,13 @@ def check_once(limit, skip):
         log(f"mem {ratio:.0%} >= {limit:.0%}, killed pid {pid} (rss {rss >> 20} MiB) {desc}")
     if killed:
         log(f"freed ~{freed >> 20} MiB across {killed} process(es), "
-            f"target {target >> 20} MiB ({KILL_FRACTION:.0%})")
+            f"target {target >> 20} MiB ({KILL_FRACTION:.0%}), max {MAX_KILLS}/round")
 
 
 def run(limit):
     skip = {os.getpid(), os.getppid()}
     log(f"active: interval={INTERVAL}s, target={KILL_FRACTION:.0%}, "
-        f"whitelist={','.join(PROTECTED)}")
+        f"max={MAX_KILLS}/round, whitelist={','.join(PROTECTED)}")
     while True:
         time.sleep(INTERVAL)
         check_once(limit, skip)
