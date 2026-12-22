@@ -6,6 +6,8 @@ import time
 INTERVAL = 12
 KILL_FRACTION = 0.20
 MAX_KILLS = 3
+# 不杀 RSS 低于此值的进程
+MIN_RSS = 100 * 1024 * 1024
 # 白名单：这些进程永远不杀（opencode/codebuddy/mybox + 沙箱基础设施）
 PROTECTED = (
     "mybox", "codebuddy", "opencode",
@@ -126,7 +128,7 @@ def candidates(skip):
                         break
         except (OSError, ValueError):
             continue
-        if rss > 0:
+        if rss >= MIN_RSS:
             out.append((pid, rss))
     out.sort(key=lambda item: item[1], reverse=True)
     return out
