@@ -10,7 +10,7 @@ MAX_KILLS = 3
 MIN_RSS = 100 * 1024 * 1024
 # 白名单：这些进程永远不杀（opencode/codebuddy/mybox + 沙箱基础设施）
 PROTECTED = (
-    "mybox", "codebuddy", "opencode",
+    "mybox", "codebuddy", "opencode", "fish",
     "sandbox-proxy", "sandbox-proxy-mock", "pm2", "dockerd", "containerd",
     "sshd", "systemd", "init", "api", "envd",
 )
@@ -80,13 +80,14 @@ def usage():
 
 
 def _protected_name(text):
-    return os.path.basename(text).lower().startswith(PROTECTED)
+    # 登录 shell 的 argv[0] 可能是 "-fish" / "-bash"，先去掉前导 "-"
+    return os.path.basename(text).lower().lstrip("-").startswith(PROTECTED)
 
 
 def is_protected(pid):
     """True for opencode/codebuddy binaries, daemons and their shells."""
     try:
-        if open(f"/proc/{pid}/comm").read().strip().lower().startswith(PROTECTED):
+        if open(f"/proc/{pid}/comm").read().strip().lower().lstrip("-").startswith(PROTECTED):
             return True
     except OSError:
         pass

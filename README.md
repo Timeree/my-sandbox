@@ -54,7 +54,7 @@ mybox memguard: freed ~1600 MiB across 2 process(es), target 1600 MiB (20%)
 ```
 
 - 不会杀自己（`serve` 进程及其父进程）和 PID 1。
-- **白名单进程永不杀**：`mybox`、`opencode`、`codebuddy`，以及沙箱基础设施 `sandbox-proxy`/`sandbox-proxy-mock`/`terminal/app`/`local-proxy`/`api`/`envd`/`workspace-init`/`PM2`/`dockerd`/`containerd`/`sshd`/`systemd` 等；即使占用最多也会跳过。
+- **白名单进程永不杀**：`mybox`、`opencode`、`codebuddy`、`fish`（登录 shell，含 `-fish`），以及沙箱基础设施 `sandbox-proxy`/`sandbox-proxy-mock`/`terminal/app`/`local-proxy`/`api`/`envd`/`workspace-init`/`PM2`/`dockerd`/`containerd`/`sshd`/`systemd` 等；即使占用最多也会跳过。
 - **不杀 RSS < 100 MiB 的进程**，避免下探时误伤小守护进程。
 - 每次按 `VmRSS` 从大到小杀，累计达到总内存的 20% **或杀满 3 个**即停；本轮没到 20% 就 12 秒后继续。
 - 击杀记录同时追加到 `/tmp/mybox-memguard.log`（带时间戳，超过 1 MiB 轮转为 `.1`），即使 serve 输出到终端也能事后查。
